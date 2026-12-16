@@ -1,0 +1,17 @@
+# Bảo mật & biến môi trường (KHÔNG đẩy lên GitHub)
+.env
+config/secrets.php
+
+# File cài đặt cá nhân của trình soạn thảo / hệ điều hành
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# File người dùng tải lên khi chạy thử (giữ lại thư mục bằng .gitkeep)
+uploads/*
+!uploads/.gitkeep
+
+# File log và file tạm
+*.log
+*.tmp
