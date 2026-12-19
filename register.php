@@ -1,8 +1,13 @@
 <?php
 // register.php
 require_once __DIR__ . '/includes/auth.php';
+<<<<<<< Updated upstream
 // Khi có config/database.php trả về biến $pdo (PDO instance cho SQL Server):
 // require_once __DIR__ . '/config/database.php';
+=======
+require_once __DIR__ . '/config/database.php';
+$pdo = getDbConnection();
+>>>>>>> Stashed changes
 
 if (isLoggedIn()) {
     header('Location: index.php');
@@ -46,7 +51,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = 'Chưa cấu hình kết nối cơ sở dữ liệu ($pdo). Vui lòng kết nối config/database.php.';
         } else {
             // Kiểm tra email trùng
+<<<<<<< Updated upstream
             $stmtCheck = $pdo->prepare('SELECT TOP 1 UserID FROM Users WHERE Email = :email');
+=======
+            $stmtCheck = $pdo->prepare('SELECT TOP 1 UserId FROM Users WHERE Email = :email');
+>>>>>>> Stashed changes
             $stmtCheck->execute([':email' => $email]);
 
             if ($stmtCheck->fetch(PDO::FETCH_ASSOC)) {
@@ -62,7 +71,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ':full_name'     => $fullName,
                     ':email'         => $email,
                     ':password_hash' => $passwordHash,
+<<<<<<< Updated upstream
                     ':role'          => 'User',
+=======
+                    ':role'          => 'Student',
+>>>>>>> Stashed changes
                 ]);
 
                 header('Location: login.php?registered=1');

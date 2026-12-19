@@ -1,8 +1,8 @@
 <?php
 // login.php
 require_once __DIR__ . '/includes/auth.php';
-// Khi có config/database.php trả về biến $pdo:
-// require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/config/database.php';
+$pdo = getDbConnection();
 
 if (isLoggedIn()) {
     header('Location: index.php');
@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = 'Chưa cấu hình kết nối cơ sở dữ liệu ($pdo). Vui lòng kết nối config/database.php.';
         } else {
             $stmt = $pdo->prepare('
-                SELECT TOP 1 UserID, FullName, Email, PasswordHash, Role, IsActive
+                SELECT TOP 1 UserId, FullName, Email, PasswordHash, Role, IsActive
                 FROM Users
                 WHERE Email = :email
             ');

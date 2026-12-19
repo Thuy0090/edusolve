@@ -22,7 +22,7 @@ function currentUser(): ?array
 }
 
 /**
- * Kiểm tra vai trò người dùng (ví dụ: 'Admin' hoặc 'User')
+ * Kiểm tra vai trò người dùng (ví dụ: 'Admin' hoặc 'Student')
  */
 function hasRole(string $role): bool
 {
@@ -85,10 +85,10 @@ function loginUser(array $userRow): void
 {
     session_regenerate_id(true);
     $_SESSION['user'] = [
-        'id'        => (int)$userRow['UserID'],
+        'id'        => (int)$userRow['UserId'],
         'full_name' => (string)$userRow['FullName'],
         'email'     => (string)$userRow['Email'],
-        'role'      => (string)($userRow['Role'] ?? 'User'),
+        'role'      => (string)($userRow['Role'] ?? 'Student'),
     ];
 }
 
@@ -105,10 +105,10 @@ function logoutUser(): void
             session_name(),
             '',
             time() - 42000,
-            $params['path'],
-            $params['domain'],
-            $params['secure'],
-            $params['httponly']
+            $params['path'] ?: '/',
+            $params['domain'] ?: '',
+            (bool)($params['secure'] ?? false),
+            (bool)($params['httponly'] ?? true)
         );
     }
 
