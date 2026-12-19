@@ -15,3 +15,4 @@ uploads/*
 # File log và file tạm
 *.log
 *.tmp
+config/database.php
