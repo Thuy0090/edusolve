@@ -12,8 +12,8 @@ function getDbConnection(): PDO
     // Nếu dùng Named Instance như .\SQLEXPRESS thì đổi thành 'localhost\SQLEXPRESS'
     $serverName = getenv('DB_HOST') ?: 'localhost';
     $dbName     = getenv('DB_NAME') ?: 'EduSolve';
-    $username   = getenv('DB_USER') ?: 'sa';
-    $password   = getenv('DB_PASS') ?: '123456789';
+    $username   = getenv('DB_USER') ?: null;
+    $password   = getenv('DB_PASS') ?: null;
 
     // TrustServerCertificate=yes giúp kết nối mượt trên môi trường localhost SQL Server
     $dsn = "sqlsrv:Server={$serverName};Database={$dbName};TrustServerCertificate=yes";
