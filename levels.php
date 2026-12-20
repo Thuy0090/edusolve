@@ -1,38 +1,54 @@
 <?php
-require_once __DIR__ . '/includes/database.php';
-require_once __DIR__ . '/includes/gamification.php';
+require_once __DIR__ . '/config/database.php';
+$conn = getDbConnection();
 
-// Lấy user mẫu (mặc định user_id = 1 là Mai Thị Lệ Đoan; có thể đổi qua URL ?user_id=2)
+// Hàm ánh xạ màu badge theo LevelNumber (đồng bộ với leaderboard.php)
+function getLevelBadgeColor(int $levelNumber): string {
+    return match (true) {
+        $levelNumber === 1 => '#94a3b8',
+        $levelNumber === 2 => '#64748b',
+        $levelNumber <= 4  => '#16a34a',
+        $levelNumber <= 6  => '#2563eb',
+        $levelNumber <= 8  => '#7c3aed',
+        default            => '#d97706',
+    };
+}
+
+// Lấy user mẫu (mặc định UserId = 1; có thể đổi qua URL ?user_id=2)
 $userId = isset($_GET['user_id']) ? (int)$_GET['user_id'] : 1;
 
-// Thông tin người dùng hiện tại
+// Thông tin người dùng hiện tại từ bảng Users và Levels của Trâm
 $stmtUser = $conn->prepare("
-    SELECT u.*, l.title AS level_title, l.badge_color
-    FROM user_levels u
-    JOIN levels l ON u.current_level = l.level_number
-    WHERE u.user_id = :uid
+    SELECT u.UserId, u.FullName, u.SolvedCount, u.CurrentLevelId,
+           l.LevelNumber, l.Title AS LevelTitle
+    FROM Users u
+    JOIN Levels l ON u.CurrentLevelId = l.LevelId
+    WHERE u.UserId = :uid
 ");
 $stmtUser->execute([':uid' => $userId]);
-$user = $stmtUser->fetch();
+$user = $stmtUser->fetch(PDO::FETCH_ASSOC);
 
 if (!$user) {
     die("<h3 style='color:red; font-family:sans-serif;'>Không tìm thấy người dùng có ID = $userId</h3>");
 }
 
-// Danh sách toàn bộ 10 cấp độ
-$stmtLevels = $conn->query("SELECT * FROM levels ORDER BY level_number ASC");
-$levels = $stmtLevels->fetchAll();
+// Danh sách toàn bộ 10 cấp độ từ bảng Levels của Trâm
+$stmtLevels = $conn->query("SELECT * FROM Levels ORDER BY LevelNumber ASC");
+$levels = $stmtLevels->fetchAll(PDO::FETCH_ASSOC);
+
+$totalSolved = (int)$user['SolvedCount'];
+$currentLevelNum = (int)$user['LevelNumber'];
+$currentColor = getLevelBadgeColor($currentLevelNum);
 
 // Tính cấp độ tiếp theo
 $nextLevel = null;
 foreach ($levels as $lvl) {
-    if ($lvl['min_posts'] > $user['total_posts']) {
+    if ((int)$lvl['RequiredSolvedCount'] > $totalSolved) {
         $nextLevel = $lvl;
         break;
     }
 }
 
-$totalPosts = (int)$user['total_posts'];
 $maxPosts = 200; // Mốc cao nhất: Huyền thoại tri thức (200 bài)
 ?>
 <!DOCTYPE html>
@@ -87,10 +103,11 @@ $maxPosts = 200; // Mốc cao nhất: Huyền thoại tri thức (200 bài)
 
 <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm mb-4">
     <div class="container">
-        <a class="navbar-brand fw-bold" href="levels.php">
+        <a class="navbar-brand fw-bold" href="index.php">
             <i class="bi bi-mortarboard-fill me-2"></i>EduSolve Gamification
         </a>
         <div class="navbar-nav ms-auto">
+            <a class="nav-link" href="index.php">Trang chủ</a>
             <a class="nav-link active fw-semibold" href="levels.php?user_id=<?= $userId ?>">Cấp độ & Tiến độ</a>
             <a class="nav-link" href="leaderboard.php">Bảng xếp hạng</a>
             <a class="nav-link" href="level_history.php?user_id=<?= $userId ?>">Lịch sử thăng cấp</a>
@@ -104,21 +121,21 @@ $maxPosts = 200; // Mốc cao nhất: Huyền thoại tri thức (200 bài)
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
                 <p class="text-muted mb-1 small text-uppercase fw-semibold">Thành tích của bạn</p>
-                <h3 class="fw-bold mb-1"><?= htmlspecialchars($user['full_name']) ?></h3>
+                <h3 class="fw-bold mb-1"><?= htmlspecialchars($user['FullName']) ?></h3>
                 <div class="d-flex align-items-center gap-2">
-                    <span class="badge rounded-pill px-3 py-2" style="background-color: <?= htmlspecialchars($user['badge_color']) ?>;">
-                        Cấp <?= (int)$user['current_level'] ?>: <?= htmlspecialchars($user['level_title']) ?>
+                    <span class="badge rounded-pill px-3 py-2" style="background-color: <?= $currentColor ?>;">
+                        Cấp <?= $currentLevelNum ?>: <?= htmlspecialchars($user['LevelTitle']) ?>
                     </span>
                     <span class="text-secondary fw-semibold">
-                        <i class="bi bi-check-circle-fill text-success me-1"></i><?= $totalPosts ?> bài giải thành công
+                        <i class="bi bi-check-circle-fill text-success me-1"></i><?= $totalSolved ?> bài giải thành công
                     </span>
                 </div>
             </div>
             <div class="text-md-end">
                 <?php if ($nextLevel): ?>
-                    <div class="small text-muted">Cấp tiếp theo: <strong><?= htmlspecialchars($nextLevel['title']) ?></strong></div>
+                    <div class="small text-muted">Cấp tiếp theo: <strong><?= htmlspecialchars($nextLevel['Title']) ?></strong></div>
                     <div class="fs-5 fw-bold text-primary">
-                        Còn <?= $nextLevel['min_posts'] - $totalPosts ?> bài nữa
+                        Còn <?= (int)$nextLevel['RequiredSolvedCount'] - $totalSolved ?> bài nữa
                     </div>
                 <?php else: ?>
                     <span class="badge bg-warning text-dark fs-6 px-3 py-2">
@@ -138,23 +155,24 @@ $maxPosts = 200; // Mốc cao nhất: Huyền thoại tri thức (200 bài)
 
         <div class="d-flex flex-column gap-3">
             <?php foreach ($levels as $lvl):
-                $minPosts = (int)$lvl['min_posts'];
-                $color = htmlspecialchars($lvl['badge_color']);
-                $isCurrent = ((int)$lvl['level_number'] === (int)$user['current_level']);
-                $isReached = ($totalPosts >= $minPosts);
+                $lvlNum = (int)$lvl['LevelNumber'];
+                $minPosts = (int)$lvl['RequiredSolvedCount'];
+                $color = getLevelBadgeColor($lvlNum);
+                $isCurrent = ($lvlNum === $currentLevelNum);
+                $isReached = ($totalSolved >= $minPosts);
 
                 // Thanh độ dài mô phỏng đúng tỷ lệ mốc 0 -> 200 bài
                 $barPercent = ($minPosts === 0) ? 0 : min(100, round(($minPosts / $maxPosts) * 100));
-                $bgLight = $color . '20'; // Màu nền nhạt cho ô số cấp độ
+                $bgLight = $color . '20';
             ?>
             <div class="d-flex align-items-center gap-3 p-2 <?= $isCurrent ? 'current-row' : '' ?>">
                 <div class="level-badge" style="background-color: <?= $bgLight ?>; color: <?= $color ?>;">
-                    <?= (int)$lvl['level_number'] ?>
+                    <?= $lvlNum ?>
                 </div>
                 <div class="flex-grow-1">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <span class="fw-semibold <?= $isReached ? 'text-dark' : 'text-muted' ?>">
-                            <?= htmlspecialchars($lvl['title']) ?>
+                            <?= htmlspecialchars($lvl['Title']) ?>
                             <?php if ($isCurrent): ?>
                                 <span class="badge bg-primary ms-2" style="font-size: 0.7rem;">Hiện tại</span>
                             <?php elseif ($isReached): ?>

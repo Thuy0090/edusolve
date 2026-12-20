@@ -1,14 +1,34 @@
 <?php
-require_once __DIR__ . '/includes/database.php';
+require_once __DIR__ . '/config/database.php';
 
-// Lấy danh sách người dùng sắp xếp theo tổng số bài giảm dần
+$conn = getDbConnection();
+
+// Lấy danh sách người dùng sắp xếp theo số bài giải thành công giảm dần
 $stmt = $conn->query("
-    SELECT u.user_id, u.full_name, u.current_level, u.total_posts, l.title AS level_title, l.badge_color
-    FROM user_levels u
-    JOIN levels l ON u.current_level = l.level_number
-    ORDER BY u.total_posts DESC, u.updated_at ASC
+    SELECT 
+        u.UserId,
+        u.FullName,
+        u.SolvedCount,
+        l.LevelNumber,
+        l.Title AS LevelTitle
+    FROM Users u
+    JOIN Levels l ON u.CurrentLevelId = l.LevelId
+    WHERE u.IsActive = 1
+    ORDER BY u.SolvedCount DESC, u.CreatedAt ASC
 ");
-$users = $stmt->fetchAll();
+$users = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+// Ánh xạ màu badge theo LevelNumber (không cần thêm cột BadgeColor vào DB)
+function getLevelBadgeColor(int $levelNumber): string {
+    return match (true) {
+        $levelNumber === 1 => '#94a3b8',
+        $levelNumber === 2 => '#64748b',
+        $levelNumber <= 4  => '#16a34a',
+        $levelNumber <= 6  => '#2563eb',
+        $levelNumber <= 8  => '#7c3aed',
+        default            => '#d97706',
+    };
+}
 ?>
 <!DOCTYPE html>
 <html lang="vi">
@@ -48,10 +68,11 @@ $users = $stmt->fetchAll();
 
 <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm mb-4">
     <div class="container">
-        <a class="navbar-brand fw-bold" href="levels.php">
+        <a class="navbar-brand fw-bold" href="index.php">
             <i class="bi bi-mortarboard-fill me-2"></i>EduSolve Gamification
         </a>
         <div class="navbar-nav ms-auto">
+            <a class="nav-link" href="index.php">Trang chủ</a>
             <a class="nav-link" href="levels.php">Cấp độ & Tiến độ</a>
             <a class="nav-link active fw-semibold" href="leaderboard.php">Bảng xếp hạng</a>
             <a class="nav-link" href="level_history.php">Lịch sử thăng cấp</a>
@@ -78,9 +99,15 @@ $users = $stmt->fetchAll();
                     </tr>
                 </thead>
                 <tbody>
+                    <?php if (empty($users)): ?>
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-4">Chưa có dữ liệu thành viên.</td>
+                    </tr>
+                    <?php else: ?>
                     <?php foreach ($users as $index => $u):
                         $rank = $index + 1;
                         $rankClass = ($rank === 1) ? 'rank-1' : (($rank === 2) ? 'rank-2' : (($rank === 3) ? 'rank-3' : 'rank-other'));
+                        $badgeColor = getLevelBadgeColor((int)$u['LevelNumber']);
                     ?>
                     <tr>
                         <td>
@@ -88,20 +115,21 @@ $users = $stmt->fetchAll();
                                 <?= $rank ?>
                             </span>
                         </td>
-                        <td class="fw-semibold"><?= htmlspecialchars($u['full_name']) ?></td>
+                        <td class="fw-semibold"><?= htmlspecialchars($u['FullName']) ?></td>
                         <td>
-                            <span class="badge rounded-pill px-3 py-2" style="background-color: <?= htmlspecialchars($u['badge_color']) ?>;">
-                                Cấp <?= (int)$u['current_level'] ?>: <?= htmlspecialchars($u['level_title']) ?>
+                            <span class="badge rounded-pill px-3 py-2" style="background-color: <?= $badgeColor ?>;">
+                                Cấp <?= (int)$u['LevelNumber'] ?>: <?= htmlspecialchars($u['LevelTitle']) ?>
                             </span>
                         </td>
-                        <td class="text-end fw-bold text-primary"><?= (int)$u['total_posts'] ?> bài</td>
+                        <td class="text-end fw-bold text-primary"><?= (int)$u['SolvedCount'] ?> bài</td>
                         <td class="text-end">
-                            <a href="levels.php?user_id=<?= (int)$u['user_id'] ?>" class="btn btn-sm btn-outline-primary rounded-pill">
+                            <a href="levels.php?user_id=<?= (int)$u['UserId'] ?>" class="btn btn-sm btn-outline-primary rounded-pill">
                                 Xem
                             </a>
                         </td>
                     </tr>
                     <?php endforeach; ?>
+                    <?php endif; ?>
                 </tbody>
             </table>
         </div>
