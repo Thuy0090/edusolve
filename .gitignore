@@ -16,3 +16,4 @@ uploads/*
 *.log
 *.tmp
 config/database.php
+/test_db.php

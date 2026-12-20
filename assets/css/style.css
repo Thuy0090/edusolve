@@ -1,0 +1,81 @@
+:root {
+    --primary-color: #2563eb;
+    --background-color: #f5f7fb;
+    --text-color: #1e293b;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    background-color: var(--background-color);
+    color: var(--text-color);
+    min-height: 100vh;
+    margin: 0;
+}
+
+.navbar-brand {
+    font-size: 25px;
+    font-weight: 700;
+}
+
+.navbar {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.card {
+    border: none;
+    border-radius: 12px;
+}
+
+.btn {
+    border-radius: 8px;
+}
+
+.btn-primary {
+    background-color: var(--primary-color);
+    border-color: var(--primary-color);
+}
+
+.list-group-item {
+    border: none;
+    padding: 12px 10px;
+    border-radius: 6px;
+}
+
+.list-group-item:hover {
+    background-color: #eff6ff;
+    color: var(--primary-color);
+}
+
+.question-card {
+    transition: 0.2s ease;
+}
+
+.question-card:hover {
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
+}
+
+.question-title {
+    font-weight: 600;
+    color: var(--text-color);
+    text-decoration: none;
+}
+
+.question-title:hover {
+    color: var(--primary-color);
+}
+
+.form-control,
+.form-select {
+    border-radius: 8px;
+    padding: 10px 12px;
+}
+
+footer {
+    margin-top: 40px;
+}
+
+@media (max-width: 768px) {
+    .navbar-brand {
+        font-size: 20px;
+    }
+}
