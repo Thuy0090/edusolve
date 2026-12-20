@@ -1,7 +1,7 @@
 <?php
 /**
  * includes/level_functions.php
- * Bộ hàm khung xử lý nghiệp vụ Gamification (10 cấp độ) cho EduSolve
+ * Bộ hàm dùng chung xử lý nghiệp vụ Gamification (10 cấp độ) cho EduSolve
  * Tuân thủ quy định nghiệp vụ:
  *  - Mỗi lời giải hợp lệ được chấp nhận = +1 bài giải thành công.
  *  - Người dùng không được tự chấp nhận lời giải của chính mình.
@@ -9,41 +9,54 @@
  */
 
 /**
- * 1. Lấy thông tin cấp độ tương ứng với tổng số bài giải thành công
- * @param PDO $conn
- * @param int $totalPosts
- * @return array|null
+ * 0. Ánh xạ màu badge theo LevelNumber (dùng chung cho giao diện)
  */
-function getLevelByPosts(PDO $conn, int $totalPosts): ?array
+function getLevelBadgeColor(int $levelNumber): string
+{
+    return match (true) {
+        $levelNumber === 1 => '#94a3b8',
+        $levelNumber === 2 => '#64748b',
+        $levelNumber <= 4  => '#16a34a',
+        $levelNumber <= 6  => '#2563eb',
+        $levelNumber <= 8  => '#7c3aed',
+        default            => '#d97706',
+    };
+}
+
+/**
+ * 1. Lấy thông tin cấp độ tương ứng với tổng số bài giải thành công
+ */
+function getLevelByPosts(PDO $conn, int $totalSolved): array
 {
     $stmt = $conn->prepare("
-        SELECT TOP 1 *
-        FROM levels
-        WHERE min_posts <= :posts
-        ORDER BY min_posts DESC
+        SELECT TOP 1 LevelId, LevelNumber, Title, RequiredSolvedCount
+        FROM Levels
+        WHERE RequiredSolvedCount <= :solved
+        ORDER BY RequiredSolvedCount DESC
     ");
-    $stmt->execute([':posts' => $totalPosts]);
+    $stmt->execute([':solved' => $totalSolved]);
     $level = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    return $level ?: null;
+    return $level ?: [
+        'LevelId'             => 1,
+        'LevelNumber'         => 1,
+        'Title'               => 'Tân thủ',
+        'RequiredSolvedCount' => 0,
+    ];
 }
 
 /**
  * 2. Lấy thông tin cấp độ kế tiếp và tính số bài còn thiếu
- * @param PDO $conn
- * @param int $currentLevel
- * @param int $totalPosts
- * @return array
  */
-function getNextLevelProgress(PDO $conn, int $currentLevel, int $totalPosts): array
+function getNextLevelProgress(PDO $conn, int $currentLevelNumber, int $totalSolved): array
 {
     $stmt = $conn->prepare("
-        SELECT TOP 1 *
-        FROM levels
-        WHERE level_number > :lvl
-        ORDER BY level_number ASC
+        SELECT TOP 1 LevelId, LevelNumber, Title, RequiredSolvedCount
+        FROM Levels
+        WHERE LevelNumber > :lvl
+        ORDER BY LevelNumber ASC
     ");
-    $stmt->execute([':lvl' => $currentLevel]);
+    $stmt->execute([':lvl' => $currentLevelNumber]);
     $nextLevel = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$nextLevel) {
@@ -55,21 +68,17 @@ function getNextLevelProgress(PDO $conn, int $currentLevel, int $totalPosts): ar
         ];
     }
 
-    $postsNeeded = max(0, (int)$nextLevel['min_posts'] - $totalPosts);
+    $postsNeeded = max(0, (int)$nextLevel['RequiredSolvedCount'] - $totalSolved);
     return [
         'is_max_level' => false,
         'next_level'   => $nextLevel,
         'posts_needed' => $postsNeeded,
-        'percent'      => null // Tính chi tiết dựa trên min_posts của cấp hiện tại khi ghép UI
+        'percent'      => null
     ];
 }
 
 /**
  * 3. Kiểm tra điều kiện nghiệp vụ trước khi cộng bài giải thành công
- * @param int  $askerId       ID người đặt câu hỏi
- * @param int  $answerAuthorId ID tác giả lời giải
- * @param bool $isAiGenerated Có phải nội dung do AI tạo hay không
- * @return array ['valid' => bool, 'message' => string]
  */
 function canAwardAcceptedAnswer(int $askerId, int $answerAuthorId, bool $isAiGenerated = false): array
 {
@@ -94,63 +103,84 @@ function canAwardAcceptedAnswer(int $askerId, int $answerAuthorId, bool $isAiGen
 }
 
 /**
- * 4. Cộng bài giải thành công, tự động xét nâng cấp và ghi lịch sử
- * (Chạy sau khi xác nhận canAwardAcceptedAnswer() hợp lệ)
+ * 4. Cộng bài giải thành công (mặc định +1 bài), tự động xét nâng cấp và ghi lịch sử
+ *    Có dùng transaction để đảm bảo an toàn dữ liệu.
  */
-function awardAcceptedAnswer(PDO $conn, int $answerAuthorId, string $reason = 'Lời giải được chấp nhận'): bool
-{
+function addSolvedPost(
+    PDO $conn,
+    int $userId,
+    int $postsAdded = 1,
+    string $reason = 'Hoàn thành lời giải được chấp nhận'
+): array {
     try {
         $conn->beginTransaction();
 
-        // Lấy thông tin hiện tại của người dùng
-        $stmtUser = $conn->prepare("
-            SELECT current_level, total_posts
-            FROM user_levels
-            WHERE user_id = :uid
+        $stmt = $conn->prepare("
+            SELECT UserId, CurrentLevelId, SolvedCount
+            FROM Users
+            WHERE UserId = :uid
         ");
-        $stmtUser->execute([':uid' => $answerAuthorId]);
-        $user = $stmtUser->fetch(PDO::FETCH_ASSOC);
+        $stmt->execute([':uid' => $userId]);
+        $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!$user) {
             $conn->rollBack();
-            return false;
+            return ['success' => false, 'message' => 'Không tìm thấy người dùng.'];
         }
 
-        $oldLevel  = (int)$user['current_level'];
-        $newPosts  = (int)$user['total_posts'] + 1;
-        $newLvlRow = getLevelByPosts($conn, $newPosts);
-        $newLevel  = $newLvlRow ? (int)$newLvlRow['level_number'] : $oldLevel;
+        $oldLevelId     = (int)$user['CurrentLevelId'];
+        $newSolvedCount = (int)$user['SolvedCount'] + $postsAdded;
 
-        // Cập nhật tổng số bài và cấp độ mới
-        $stmtUpdate = $conn->prepare("
-            UPDATE user_levels
-            SET total_posts = :posts, current_level = :lvl, updated_at = GETDATE()
-            WHERE user_id = :uid
+        $newLevelInfo = getLevelByPosts($conn, $newSolvedCount);
+        $newLevelId   = (int)$newLevelInfo['LevelId'];
+
+        $update = $conn->prepare("
+            UPDATE Users
+            SET SolvedCount = :solved, CurrentLevelId = :lvlId
+            WHERE UserId = :uid
         ");
-        $stmtUpdate->execute([
-            ':posts' => $newPosts,
-            ':lvl'   => $newLevel,
-            ':uid'   => $answerAuthorId
+        $update->execute([
+            ':solved' => $newSolvedCount,
+            ':lvlId'  => $newLevelId,
+            ':uid'    => $userId,
         ]);
 
-        // Ghi lịch sử thăng cấp / cộng bài
-        $stmtHist = $conn->prepare("
-            INSERT INTO level_history (user_id, old_level, new_level, posts_added, reason, created_at)
-            VALUES (:uid, :old_lvl, :new_lvl, 1, :reason, GETDATE())
+        $insertHistory = $conn->prepare("
+            INSERT INTO LevelHistory (UserId, OldLevelId, NewLevelId, SolvedCountAtChange, Reason, ChangedAt)
+            VALUES (:uid, :oldLvlId, :newLvlId, :solvedAtChange, :reason, SYSDATETIME())
         ");
-        $stmtHist->execute([
-            ':uid'     => $answerAuthorId,
-            ':old_lvl' => $oldLevel,
-            ':new_lvl' => $newLevel,
-            ':reason'  => $reason
+        $insertHistory->execute([
+            ':uid'            => $userId,
+            ':oldLvlId'       => $oldLevelId,
+            ':newLvlId'       => $newLevelId,
+            ':solvedAtChange' => $newSolvedCount,
+            ':reason'         => $reason,
         ]);
 
         $conn->commit();
-        return true;
+
+        return [
+            'success'      => true,
+            'leveled_up'   => $newLevelId > $oldLevelId,
+            'old_level_id' => $oldLevelId,
+            'new_level_id' => $newLevelId,
+            'new_level'    => (int)$newLevelInfo['LevelNumber'],
+            'new_title'    => $newLevelInfo['Title'],
+            'total_posts'  => $newSolvedCount,
+        ];
     } catch (Exception $e) {
         if ($conn->inTransaction()) {
             $conn->rollBack();
         }
-        return false;
+        return ['success' => false, 'message' => 'Lỗi khi cập nhật cấp độ: ' . $e->getMessage()];
     }
+}
+
+/**
+ * 5. Hàm bọc giữ tương thích nếu code khác gọi awardAcceptedAnswer()
+ */
+function awardAcceptedAnswer(PDO $conn, int $answerAuthorId, string $reason = 'Lời giải được chấp nhận'): bool
+{
+    $result = addSolvedPost($conn, $answerAuthorId, 1, $reason);
+    return (bool)($result['success'] ?? false);
 }
