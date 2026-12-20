@@ -1,7 +1,7 @@
-
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/includes/level_functions.php';
 
 $pageTitle = 'Chi tiết câu hỏi - EduSolve';
 
@@ -11,6 +11,7 @@ $user = currentUser();
 $question = null;
 $answers = [];
 $error = '';
+$success = '';
 $answerContent = '';
 
 try {
@@ -30,51 +31,118 @@ try {
     $stmt->execute([$id]);
     $question = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    // Xử lý gửi câu trả lời
+    // Xử lý POST (gửi câu trả lời hoặc chấp nhận lời giải)
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         requireLogin('login.php');
-
-        $answerContent = trim((string) ($_POST['answer'] ?? ''));
+        $action = $_POST['action'] ?? 'post_answer';
 
         if (!verifyCsrfToken($_POST['csrf_token'] ?? null)) {
 
             $error = 'Phiên gửi biểu mẫu không hợp lệ.';
 
-        } elseif (!$question || $question['Status'] !== 'Open') {
+        } elseif ($action === 'accept_answer') {
 
-            $error = 'Câu hỏi không còn mở để trả lời.';
+            $answerId = (int) ($_POST['answer_id'] ?? 0);
 
-        } elseif ($answerContent === '') {
+            if (!$question || $question['Status'] !== 'Open') {
+                $error = 'Câu hỏi không còn mở để chấp nhận lời giải.';
+            } elseif ((int) $question['UserId'] !== (int) $user['id']) {
+                $error = 'Chỉ người đặt câu hỏi mới có thể chấp nhận lời giải.';
+            } else {
+                // Lấy thông tin lời giải cần chấp nhận
+                $stmtAns = $pdo->prepare(
+                    "SELECT AnswerId, UserId, IsAIGenerated, IsAccepted
+                     FROM dbo.Answers
+                     WHERE AnswerId = ? AND QuestionId = ? AND Status = 'Active'"
+                );
+                $stmtAns->execute([$answerId, $id]);
+                $targetAnswer = $stmtAns->fetch(PDO::FETCH_ASSOC);
 
-            $error = 'Vui lòng nhập nội dung câu trả lời.';
+                if (!$targetAnswer) {
+                    $error = 'Không tìm thấy lời giải hợp lệ.';
+                } elseif ((int) $targetAnswer['IsAccepted'] === 1) {
+                    $error = 'Lời giải này đã được chấp nhận trước đó.';
+                } else {
+                    // Kiểm tra nghiệp vụ Gamification (chặn tự chấp nhận & chặn AI)
+                    $check = canAwardAcceptedAnswer(
+                        (int) $question['UserId'],
+                        (int) $targetAnswer['UserId'],
+                        (bool) $targetAnswer['IsAIGenerated']
+                    );
+
+                    if (!$check['valid']) {
+                        $error = $check['message'];
+                    } else {
+                        // Cập nhật trạng thái lời giải và câu hỏi
+                        $pdo->prepare(
+                            "UPDATE dbo.Answers SET IsAccepted = 1 WHERE AnswerId = ?"
+                        )->execute([$answerId]);
+
+                        $pdo->prepare(
+                            "UPDATE dbo.Questions SET Status = 'Solved' WHERE QuestionId = ?"
+                        )->execute([$id]);
+
+                        // Cộng +1 bài giải thành công, tự xét thăng cấp và ghi LevelHistory
+                        $reason = 'Lời giải được chấp nhận (Câu hỏi #' . $id . ')';
+                        $award = addSolvedPost($pdo, (int) $targetAnswer['UserId'], 1, $reason);
+
+                        // Cập nhật lại trạng thái câu hỏi để hiển thị ngay
+                        $question['Status'] = 'Solved';
+
+                        if (!empty($award['success'])) {
+                            $success = 'Đã chấp nhận lời giải thành công! Tác giả được cộng +1 bài giải.';
+                            if (!empty($award['leveled_up'])) {
+                                $success .= ' Chúc mừng tác giả đã thăng lên Cấp '
+                                    . (int) $award['new_level'] . ': '
+                                    . htmlspecialchars($award['new_title']) . '!';
+                            }
+                        } else {
+                            $success = 'Đã chấp nhận lời giải thành công.';
+                        }
+                    }
+                }
+            }
 
         } else {
 
-            $stmt = $pdo->prepare(
-                "INSERT INTO dbo.Answers
-                    (QuestionId, UserId, Content,
-                     IsAccepted, IsAIGenerated, Status, CreatedAt)
-                 SELECT ?, ?, ?, 0, 0, 'Active', SYSDATETIME()
-                 WHERE EXISTS (
-                     SELECT 1 FROM dbo.Questions
-                     WHERE QuestionId = ? AND Status = 'Open'
-                 )"
-            );
+            $answerContent = trim((string) ($_POST['answer'] ?? ''));
 
-            $stmt->execute([
-                $id,
-                $user['id'],
-                $answerContent,
-                $id
-            ]);
+            if (!$question || $question['Status'] !== 'Open') {
 
-            if ($stmt->rowCount() > 0) {
-                header('Location: question_detail.php?id=' . $id);
-                exit;
+                $error = 'Câu hỏi không còn mở để trả lời.';
+
+            } elseif ($answerContent === '') {
+
+                $error = 'Vui lòng nhập nội dung câu trả lời.';
+
+            } else {
+
+                $stmt = $pdo->prepare(
+                    "INSERT INTO dbo.Answers
+                        (QuestionId, UserId, Content,
+                         IsAccepted, IsAIGenerated, Status, CreatedAt)
+                     SELECT ?, ?, ?, 0, 0, 'Active', SYSDATETIME()
+                     WHERE EXISTS (
+                         SELECT 1 FROM dbo.Questions
+                         WHERE QuestionId = ? AND Status = 'Open'
+                     )"
+                );
+
+                $stmt->execute([
+                    $id,
+                    $user['id'],
+                    $answerContent,
+                    $id
+                ]);
+
+                if ($stmt->rowCount() > 0) {
+                    header('Location: question_detail.php?id=' . $id);
+                    exit;
+                }
+
+                $error = 'Không thể gửi lời giải cho câu hỏi này.';
             }
-
-            $error = 'Không thể gửi lời giải cho câu hỏi này.';
         }
     }
 
@@ -124,6 +192,15 @@ require_once __DIR__ . '/includes/header.php';
 
                 <div class="alert alert-danger">
                     <?= htmlspecialchars($error) ?>
+                </div>
+
+            <?php endif; ?>
+
+            <?php if ($success): ?>
+
+                <div class="alert alert-success">
+                    <i class="bi bi-check-circle-fill me-1"></i>
+                    <?= $success ?>
                 </div>
 
             <?php endif; ?>
@@ -198,31 +275,58 @@ require_once __DIR__ . '/includes/header.php';
 
                 <?php foreach ($answers as $answer): ?>
 
-                    <div class="card shadow-sm mb-3">
+                    <div class="card shadow-sm mb-3 <?= $answer['IsAccepted'] ? 'border-success' : '' ?>">
 
                         <div class="card-body p-4">
 
-                            <div class="fw-bold mb-3">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
 
-                                <i class="bi bi-person-circle text-primary"></i>
+                                <div class="fw-bold">
 
-                                <?= htmlspecialchars($answer['FullName']) ?>
+                                    <i class="bi bi-person-circle text-primary"></i>
 
-                                <?php if ($answer['IsAccepted']): ?>
+                                    <?= htmlspecialchars($answer['FullName']) ?>
 
-                                    <span class="badge bg-success">
-                                        <i class="bi bi-check-circle"></i>
-                                        Lời giải được chấp nhận
-                                    </span>
+                                    <?php if ($answer['IsAccepted']): ?>
 
-                                <?php endif; ?>
+                                        <span class="badge bg-success">
+                                            <i class="bi bi-check-circle"></i>
+                                            Lời giải được chấp nhận
+                                        </span>
 
-                                <?php if ($answer['IsAIGenerated']): ?>
+                                    <?php endif; ?>
 
-                                    <span class="badge bg-info text-dark">
-                                        AI
-                                    </span>
+                                    <?php if ($answer['IsAIGenerated']): ?>
 
+                                        <span class="badge bg-info text-dark">
+                                            AI
+                                        </span>
+
+                                    <?php endif; ?>
+
+                                </div>
+
+                                <?php
+                                    $canShowAcceptBtn = isLoggedIn()
+                                        && $question['Status'] === 'Open'
+                                        && (int) $question['UserId'] === (int) $user['id']
+                                        && !(bool) $answer['IsAccepted']
+                                        && !(bool) $answer['IsAIGenerated']
+                                        && (int) $answer['UserId'] !== (int) $user['id'];
+                                ?>
+
+                                <?php if ($canShowAcceptBtn): ?>
+                                    <form method="POST"
+                                          action="question_detail.php?id=<?= $id ?>"
+                                          onsubmit="return confirm('Xác nhận chấp nhận lời giải này? Tác giả sẽ được cộng +1 bài giải thành công.');">
+                                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken()) ?>">
+                                        <input type="hidden" name="action" value="accept_answer">
+                                        <input type="hidden" name="answer_id" value="<?= (int) $answer['AnswerId'] ?>">
+                                        <button type="submit" class="btn btn-sm btn-outline-success">
+                                            <i class="bi bi-check2-circle me-1"></i>
+                                            Chấp nhận lời giải
+                                        </button>
+                                    </form>
                                 <?php endif; ?>
 
                             </div>
@@ -263,6 +367,9 @@ require_once __DIR__ . '/includes/header.php';
                                 <input type="hidden"
                                        name="csrf_token"
                                        value="<?= htmlspecialchars(csrfToken()) ?>">
+                                <input type="hidden"
+                                       name="action"
+                                       value="post_answer">
 
                                 <textarea name="answer"
                                           class="form-control mb-3"
