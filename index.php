@@ -1,4 +1,3 @@
-
 <?php
 $pageTitle = 'Trang chủ - EduSolve';
 
@@ -84,6 +83,18 @@ require_once __DIR__ . '/includes/header.php';
                     <a href="questions.php"
                        class="btn btn-outline-light">
                         Khám phá câu hỏi
+                    </a>
+
+                    <a href="levels.php"
+                       class="btn btn-outline-light">
+                        <i class="bi bi-bar-chart-steps"></i>
+                        Cấp độ & Tiến độ
+                    </a>
+
+                    <a href="leaderboard.php"
+                       class="btn btn-outline-light">
+                        <i class="bi bi-trophy"></i>
+                        Bảng xếp hạng
                     </a>
 
                 </div>

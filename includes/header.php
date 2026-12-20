@@ -1,4 +1,3 @@
-
 <?php
 require_once __DIR__ . '/auth.php';
 
@@ -88,6 +87,27 @@ $navUser = currentUser();
                 <li class="nav-item">
                     <a class="nav-link" href="ask.php">
                         Đặt câu hỏi
+                    </a>
+                </li>
+
+                <li class="nav-item">
+                    <a class="nav-link" href="levels.php">
+                        <i class="bi bi-bar-chart-steps"></i>
+                        Cấp độ
+                    </a>
+                </li>
+
+                <li class="nav-item">
+                    <a class="nav-link" href="leaderboard.php">
+                        <i class="bi bi-trophy"></i>
+                        Bảng xếp hạng
+                    </a>
+                </li>
+
+                <li class="nav-item">
+                    <a class="nav-link" href="level_history.php">
+                        <i class="bi bi-clock-history"></i>
+                        Lịch sử cấp
                     </a>
                 </li>
 

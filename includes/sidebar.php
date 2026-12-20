@@ -1,4 +1,3 @@
-
 <?php
 require_once __DIR__ . '/../config/database.php';
 
@@ -58,6 +57,24 @@ try {
                    class="list-group-item list-group-item-action">
                     <i class="bi bi-person me-2"></i>
                     Hồ sơ cá nhân
+                </a>
+
+                <a href="levels.php"
+                   class="list-group-item list-group-item-action">
+                    <i class="bi bi-bar-chart-steps me-2"></i>
+                    Cấp độ & Tiến độ
+                </a>
+
+                <a href="leaderboard.php"
+                   class="list-group-item list-group-item-action">
+                    <i class="bi bi-trophy me-2"></i>
+                    Bảng xếp hạng
+                </a>
+
+                <a href="level_history.php"
+                   class="list-group-item list-group-item-action">
+                    <i class="bi bi-clock-history me-2"></i>
+                    Lịch sử thăng cấp
                 </a>
 
             </div>
