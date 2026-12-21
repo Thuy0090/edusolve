@@ -107,13 +107,10 @@ require_once __DIR__ . '/includes/header.php';
         <?php require __DIR__ . '/includes/sidebar.php'; ?>
 
         <section class="col-lg-9 col-md-8">
-            <div class="d-flex justify-content-between align-items-center mb-3">
+          <div class="mb-3">
                 <h4 class="fw-bold mb-0">
                     <i class="bi bi-person-circle me-2 text-primary"></i>Hồ sơ cá nhân
                 </h4>
-                <a href="logout.php" class="btn btn-outline-danger btn-sm">
-                    <i class="bi bi-box-arrow-right me-1"></i>Đăng xuất
-                </a>
             </div>
 
             <!-- Thẻ tóm tắt tài khoản -->
