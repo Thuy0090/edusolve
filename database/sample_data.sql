@@ -21,6 +21,12 @@ WHERE NOT EXISTS (
 );
 GO
 
+-- Đồng bộ tên Level 1 theo đúng kế hoạch ("Tân binh")
+UPDATE dbo.Levels
+SET Title = N'Tân binh'
+WHERE LevelNumber = 1;
+GO
+
 -- Chèn các môn học mẫu
 INSERT INTO dbo.Subjects (SubjectName, Description)
 SELECT v.SubjectName, v.Description
@@ -87,3 +93,28 @@ BEGIN
 END;
 GO
 
+-- Dọn lịch sử test giả của UserId = 1 để khớp trạng thái thực tế (0 bài, Level 1)
+DELETE FROM dbo.LevelHistory
+WHERE UserId = 1;
+
+UPDATE dbo.Users
+SET SolvedCount = 0,
+    CurrentLevelId = (SELECT TOP 1 LevelId FROM dbo.Levels WHERE LevelNumber = 1)
+WHERE UserId = 1;
+GO
+
+-- Chèn lịch sử thăng cấp mẫu cho Nguyễn Minh An (chống trùng khi chạy lại)
+DECLARE @AnId INT = (SELECT TOP 1 UserId FROM dbo.Users WHERE Email = 'an.student@edusolve.local');
+DECLARE @Lvl1 INT = (SELECT TOP 1 LevelId FROM dbo.Levels WHERE LevelNumber = 1);
+DECLARE @Lvl2 INT = (SELECT TOP 1 LevelId FROM dbo.Levels WHERE LevelNumber = 2);
+DECLARE @Lvl3 INT = (SELECT TOP 1 LevelId FROM dbo.Levels WHERE LevelNumber = 3);
+
+IF @AnId IS NOT NULL AND @Lvl1 IS NOT NULL AND @Lvl2 IS NOT NULL AND @Lvl3 IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM dbo.LevelHistory WHERE UserId = @AnId)
+BEGIN
+    INSERT INTO dbo.LevelHistory (UserId, OldLevelId, NewLevelId, SolvedCountAtChange, Reason)
+    VALUES
+        (@AnId, @Lvl1, @Lvl2, 5, N'Đạt mốc 5 bài giải thành công'),
+        (@AnId, @Lvl2, @Lvl3, 10, N'Đạt mốc 10 bài giải thành công');
+END;
+GO
